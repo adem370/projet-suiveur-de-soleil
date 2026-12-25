@@ -1,0 +1,56 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+env/
+ENV/
+.Python
+
+# Caches et tests
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Flask / configuration locale
+instance/
+.env
+.env.*
+.flaskenv
+
+# Base de donnees SQLite et donnees d'execution
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+solar_log.csv
+
+# Journaux
+*.log
+
+# Arduino : fichiers de compilation
+Arduino/**/build/
+*.elf
+*.hex
+
+# IDE et editeurs
+.vscode/
+.idea/
+*.code-workspace
+*.swp
+*.swo
+*~
+
+# Systeme
+.DS_Store
+Thumbs.db
+desktop.ini
