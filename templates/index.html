@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Solar Tracker Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--bg:#0b1220;--card:#162033;--c2:#1f2d47;--tx:#e8eefc;--mu:#8ba0c4;--ok:#22c55e;--wa:#f59e0b;--er:#ef4444;--ac:#fbbf24;--bl:#38bdf8}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px system-ui,Arial,sans-serif;padding:18px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:8px}
+h1{margin:0;font-size:22px}.pill{padding:5px 12px;border-radius:99px;background:var(--c2);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px}
+.card{background:var(--card);border-radius:16px;padding:16px}.card h2{margin:0 0 12px;font-size:13px;color:var(--mu);text-transform:uppercase;letter-spacing:.06em}
+.big{font-size:32px;font-weight:700}.row{display:flex;justify-content:space-between;margin:6px 0;color:var(--mu)}.row b{color:var(--tx)}
+.bar{height:12px;background:var(--c2);border-radius:9px;overflow:hidden;margin:4px 0 10px}.bar i{display:block;height:100%;width:0;transition:.6s;background:var(--ok)}
+.ldr{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:150px;margin:8px auto}.ldr div{height:60px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:700;color:#000;transition:.5s}
+button{background:var(--c2);color:var(--tx);border:0;border-radius:10px;padding:8px 12px;cursor:pointer;font-size:13px}button.on{background:var(--ac);color:#000;font-weight:700}
+input[type=range]{width:100%}.phone{position:relative;width:100px;height:48px;border:3px solid #cbd5e1;border-radius:12px;padding:3px}.phone::after{content:'';position:absolute;right:-9px;top:13px;width:6px;height:16px;background:#cbd5e1;border-radius:0 3px 3px 0}.pf{height:100%;width:0;border-radius:7px;transition:.6s}.bolt{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:26px;filter:drop-shadow(0 0 3px #000)}.bolt.on{display:flex}
+.wide{grid-column:1/-1}.al{color:var(--wa);margin:4px 0}a{color:var(--bl)}
+</style></head><body>
+<header><h1>☀️ Solar Tracker Dashboard</h1><div><span class="pill" id="conn">Connexion…</span> <span class="pill"><a href="/api/export.csv">⬇ Export CSV</a></span></div></header>
+<div class="grid">
+<div class="card"><h2>Panneau solaire</h2><div class="big" id="pvv">-- V</div><div class="row">Ensoleillement<b id="sun">--</b></div><div class="row">Etat<b id="chg">--</b></div></div>
+<div class="card"><h2>Batterie</h2><div style="display:flex;align-items:center;gap:16px"><div class="phone"><div class="pf" id="pf"></div><span class="bolt" id="bolt">⚡</span></div><div class="big" id="soc">--%</div></div>
+<div class="row" style="margin-top:14px">Tension globale<b id="bat">--</b></div><div class="row">Etat<b id="bst">--</b></div></div>
+<div class="card"><h2>Pompe</h2><div class="big" id="ldp">-- W</div>
+<div class="row">Tension / Courant<b id="ldvi">--</b></div><div class="row">Etat<b id="pst">--</b></div><div class="row">Energie consommee<b id="eld">--</b></div>
+<button id="pb" onclick="pump()">Pompe ON/OFF</button> <button id="pa" onclick="pauto()">Auto (T°)</button></div>
+<div class="card"><h2>Environnement</h2><div class="big" id="t">-- °C</div><div class="row">Humidite<b id="h">-- %</b></div><div class="bar"><i id="hf" style="background:var(--bl)"></i></div></div>
+<div class="card"><h2>Suivi solaire</h2><div class="ldr"><div id="l0"></div><div id="l1"></div><div id="l2"></div><div id="l3"></div></div>
+<div class="row">Azimut / Inclinaison<b id="ang">--</b></div><button id="am" onclick="auto()">Mode AUTO</button> <button onclick="if(confirm('Etalonner les 4 LDR ? Ils doivent recevoir la meme lumiere (ex: feuille blanche translucide dessus).'))cmd('CAL')">Etalonner LDR</button>
+<div class="row">Azimut<span id="pv1"></span></div><input type="range" min="10" max="170" id="sp" onchange="cmd('PAN:'+this.value)">
+<div class="row">Inclinaison</div><input type="range" min="20" max="150" id="st" onchange="cmd('TILT:'+this.value)"></div>
+<div class="card"><h2>Alertes</h2><div id="al" class="row">Aucune</div></div>
+<div class="card wide"><h2>Tensions panneau et batterie (V) - 30 dernieres minutes</h2><canvas id="c1" height="70"></canvas></div>
+<div class="card wide"><h2>Temperature (°C) et humidite (%)</h2><canvas id="c2" height="70"></canvas></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);let D={};
+const f=(v,n=2,u='')=>v==null?'--':v.toFixed(n)+u;
+async function cmd(c){const r=await fetch('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd:c})});if(!r.ok)alert((await r.json()).error)}
+const pump=()=>cmd('PUMP:'+(D.pump?0:1)),pauto=()=>cmd('PUMPAUTO:'+(D.pauto?0:1)),auto=()=>cmd('AUTO:'+(D.auto?0:1));
+async function upd(){try{D=await (await fetch('/api/data')).json()}catch{D={}}
+const c=$('conn');c.textContent=D.connected?'● Arduino connecte':'● Deconnecte';c.style.color=D.connected?'var(--ok)':'var(--er)';if(!D.connected)return;
+$('pvv').textContent=f(D.pv_v,2,' V');$('sun').textContent=Math.round(D.ldr.reduce((a,b)=>a+b)/40.92)+' %';$('chg').textContent=D.charging?'Charge la batterie':'Pas de charge';
+{const p=D.soc||0,e=$('pf');e.style.width=p+'%';e.style.background=p>=50?'var(--ok)':p>=20?'var(--wa)':'var(--er)';$('soc').textContent=D.soc==null?'--%':p+'%';$('bat').textContent=f(D.bat,2,' V');$('bolt').className='bolt'+(D.charging?' on':'');$('bst').textContent=D.charging?'En charge':'Decharge / stable'}
+$('ldp').textContent=f(D.ld_p,2,' W');$('ldvi').textContent=f(D.ld_v,1,' V')+' / '+f(D.ld_i,0,' mA');$('pst').textContent=D.pump?'EN MARCHE':'Arret';$('eld').textContent=f(D.e_load,3,' Wh');
+$('pb').className=D.pump?'on':'';$('pa').className=D.pauto?'on':'';$('am').className=D.auto?'on':'';$('am').textContent=D.auto?'Mode AUTO':'Mode MANUEL';
+$('t').textContent=f(D.t,1,' °C');$('h').textContent=f(D.h,0,' %');$('hf').style.width=(D.h||0)+'%';
+D.ldr.forEach((v,i)=>{const e=$('l'+i);e.textContent=v;e.style.background=`hsl(45,95%,${15+v/1023*60}%)`});
+$('ang').textContent=D.pan+'° / '+D.tilt+'°';if(D.auto){$('sp').value=D.pan;$('st').value=D.tilt}
+$('al').innerHTML=D.alerts.length?D.alerts.map(a=>`<div class="al">⚠ ${a}</div>`).join(''):'✓ Aucune alerte'}
+const o={animation:false,scales:{x:{ticks:{color:'#8ba0c4',maxTicksLimit:8}},y:{ticks:{color:'#8ba0c4'}}},plugins:{legend:{labels:{color:'#e8eefc'}}},elements:{point:{radius:0},line:{tension:.3}}};
+const ds=(l,c)=>({label:l,borderColor:c,data:[]});
+const c1=new Chart($('c1'),{type:'line',data:{labels:[],datasets:[ds('Panneau (V)','#fbbf24'),ds('Batterie (V)','#22c55e')]},options:o});
+const c2=new Chart($('c2'),{type:'line',data:{labels:[],datasets:[ds('Temp (°C)','#ef4444'),ds('Humidite (%)','#38bdf8')]},options:o});
+async function hist(){const h=await (await fetch('/api/history?minutes=30')).json();const L=h.map(r=>new Date(r.ts*1000).toLocaleTimeString().slice(0,5));
+c1.data.labels=c2.data.labels=L;c1.data.datasets[0].data=h.map(r=>r.pv_v);c1.data.datasets[1].data=h.map(r=>r.bat);
+c2.data.datasets[0].data=h.map(r=>r.t);c2.data.datasets[1].data=h.map(r=>r.h);c1.update();c2.update()}
+setInterval(upd,1000);setInterval(hist,10000);upd();hist();
+</script></body></html>
